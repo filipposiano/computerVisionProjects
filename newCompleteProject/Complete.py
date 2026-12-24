@@ -9,6 +9,7 @@ from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
 import pyautogui
 import autopy
 import keyboard
+from FaceMeshBasics import FaceMeshDetector  # importa la classe dal file
 
 # --- Configurazione Generale ---
 wCam, hCam = 1280, 720  # Larghezza e altezza della videocamera
@@ -27,6 +28,8 @@ cap = cv2.VideoCapture(0)
 cap.set(3, wCam)
 cap.set(4, hCam)
 detector = htm.handDetector(maxHands=2, detectionCon=0.7)
+faceMeshDetector = FaceMeshDetector()
+
 
 # --- Setup Audio ---
 try:
@@ -42,6 +45,8 @@ except Exception as e:
 
 # --- Setup Mouse Virtuale ---
 wScr, hScr = autopy.screen.size()
+
+click_down = False  # Variabile per il click continuo
 
 while True:
     # 1. Trova i landmark di tutte le mani
@@ -64,7 +69,7 @@ while True:
     if len(rightHandFingers) > 0:
         if rightHandFingers == [1, 1, 1 , 1, 1]:
             mode = 'none'
-            for id, nome in zip([4, 8, 12, 16, 20], ["Pollice", "mouse", "volume", "media", "scroll"]):
+            for id, nome in zip([4, 8, 12, 16, 20], ["Pollice", "mouse", "volume", "media", "eye"]):
                 cx, cy = rightLmList[id][1], rightLmList[id][2]
                 cv2.putText(img, nome, (cx-20, cy-20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
         elif rightHandFingers == [0, 1, 0 , 0, 0] or rightHandFingers == [1, 1, 0, 0, 0]:
@@ -83,9 +88,9 @@ while True:
             cv2.putText(img, "media", (cx-20, cy-20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
 
         elif rightHandFingers == [0, 1, 1, 1, 1]:
-            mode = 'scroll'
+            mode = 'eye'
             cx, cy = rightLmList[20][1], rightLmList[20][2]
-            cv2.putText(img, "scroll", (cx-20, cy-20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
+            cv2.putText(img, "eye", (cx-20, cy-20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
 
 
     
@@ -150,24 +155,25 @@ while True:
         cv2.putText(img, "Modalita' Volume", (400, 70), cv2.FONT_HERSHEY_SIMPLEX, 3, (255, 0, 0), 2)
         currentTime = time.time()
         # Controllo Volume (con indice e pollice)
-        x1, y1 = leftLmList[4][1], leftLmList[4][2]
-        x2, y2 = leftLmList[8][1], leftLmList[8][2]
-        cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-        length = math.hypot(x2 - x1, y2 - y1)
+        if len(leftHandFingers) > 0:
+            x1, y1 = leftLmList[4][1], leftLmList[4][2]
+            x2, y2 = leftLmList[8][1], leftLmList[8][2]
+            cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+            length = math.hypot(x2 - x1, y2 - y1)
 
-        cv2.circle(img, (x1, y1), 10, (255, 0, 255), cv2.FILLED)
-        cv2.circle(img, (x2, y2), 10, (0, 255, 0), cv2.FILLED)
-        cv2.circle(img, (cx, cy), 10, (255, 0, 255), cv2.FILLED)
-        cv2.line(img, (x1, y1), (x2, y2), (255, 0, 255), 3)
-        
-        if volume:
-            vol = np.interp(length, [20, 250], [minVol, maxVol])
-            volBar = np.interp(length, [20, 250], [400, 150])
-            volPer = np.interp(length, [20, 250], [0, 100])
-            volume.SetMasterVolumeLevel(vol, None)
-            cv2.rectangle(img, (50, 150), (85, 400), (255, 0, 0), 3)
-            cv2.rectangle(img, (50, int(volBar)), (85, 400), (255, 0, 0), cv2.FILLED)
-            cv2.putText(img, f'Volume: {int(volPer)} %', (40, 450), cv2.FONT_HERSHEY_PLAIN, 1, (255, 0, 0), 2)
+            cv2.circle(img, (x1, y1), 10, (255, 0, 255), cv2.FILLED)
+            cv2.circle(img, (x2, y2), 10, (0, 255, 0), cv2.FILLED)
+            cv2.circle(img, (cx, cy), 10, (255, 0, 255), cv2.FILLED)
+            cv2.line(img, (x1, y1), (x2, y2), (255, 0, 255), 3)
+            
+            if volume:
+                vol = np.interp(length, [20, 250], [minVol, maxVol])
+                volBar = np.interp(length, [20, 250], [400, 150])
+                volPer = np.interp(length, [20, 250], [0, 100])
+                volume.SetMasterVolumeLevel(vol, None)
+                cv2.rectangle(img, (50, 150), (85, 400), (255, 0, 0), 3)
+                cv2.rectangle(img, (50, int(volBar)), (85, 400), (255, 0, 0), cv2.FILLED)
+                cv2.putText(img, f'Volume: {int(volPer)} %', (40, 450), cv2.FONT_HERSHEY_PLAIN, 1, (255, 0, 0), 2)
     elif mode == 'media':
         # Controllo dei Media
         cv2.putText(img, "Modalita' Media", (400, 70), cv2.FONT_HERSHEY_SIMPLEX, 3, (255, 0, 0), 2)
@@ -177,46 +183,127 @@ while True:
                     cv2.putText(img, "Play/Pause", (400, 90), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 3)
                     pyautogui.press('playpause')
                     lastGestureTime = currentTime
-    # elif mode == 'scroll':
-    #     cv2.putText(img, "Modalita' Scroll", (400, 70), cv2.FONT_HERSHEY_SIMPLEX, 3, (255, 0, 0), 2)
-        
-    #     if len(leftHandFingers) > 0 and 'leftLmList' in locals():
-    #         if leftHandFingers[1] and not leftHandFingers[2]:  # Solo indice alzato
-    #             cv2.putText(img, "Scroll Attivo", (400, 90), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 3)
-    #             y1_idx = leftLmList[8][2]
+    # Versione corretta dell'eye tracking con rilevamento dell'iride
+
+    elif mode == 'eye':
+        cv2.putText(img, "Modalita' Eye Tracking", (400, 70), cv2.FONT_HERSHEY_SIMPLEX, 2, (255, 0, 0), 3)
+
+        imgRGB = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+        results = faceMeshDetector.faceMesh.process(imgRGB)
+
+        if results.multi_face_landmarks:
+            faceLms = results.multi_face_landmarks[0].landmark
+            h, w, _ = img.shape
+            
+            # === RILEVAMENTO PRECISO DELL'IRIDE ===
+            # Landmark per l'occhio destro (più precisi per l'iride)
+            # Contorno completo dell'occhio destro
+            right_eye_outline = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246]
+            
+            # Punti chiave per calcolare il centro dell'occhio
+            inner_corner = faceLms[133]  # Angolo interno occhio destro
+            outer_corner = faceLms[33]   # Angolo esterno occhio destro  
+            top_eyelid = faceLms[159]    # Palpebra superiore
+            bottom_eyelid = faceLms[145] # Palpebra inferiore
+            
+            # Converti a coordinate pixel
+            inner_x, inner_y = int(inner_corner.x * w), int(inner_corner.y * h)
+            outer_x, outer_y = int(outer_corner.x * w), int(outer_corner.y * h)
+            top_x, top_y = int(top_eyelid.x * w), int(top_eyelid.y * h)
+            bottom_x, bottom_y = int(bottom_eyelid.x * w), int(bottom_eyelid.y * h)
+            
+            # Centro geometrico dell'occhio
+            eye_center_x = (inner_x + outer_x) // 2
+            eye_center_y = (top_y + bottom_y) // 2
+            
+            # === RILEVAMENTO DELL'IRIDE TRAMITE AREA PIÙ SCURA ===
+            # Estrai una piccola regione attorno all'occhio
+            eye_width = abs(outer_x - inner_x)
+            eye_height = abs(bottom_y - top_y)
+            
+            # Definisci area di ricerca per l'iride (più piccola del contorno completo)
+            search_margin = 0.3  # 30% di margine
+            search_left = max(0, inner_x + int(eye_width * search_margin))
+            search_right = min(w, outer_x - int(eye_width * search_margin))
+            search_top = max(0, top_y + int(eye_height * search_margin))
+            search_bottom = min(h, bottom_y - int(eye_height * search_margin))
+            
+            # Estrai la regione dell'occhio in scala di grigi
+            if search_right > search_left and search_bottom > search_top:
+                eye_region = cv2.cvtColor(img[search_top:search_bottom, search_left:search_right], cv2.COLOR_BGR2GRAY)
                 
-    #             if prev_y_scroll == 0:
-    #                 prev_y_scroll = y1_idx
-    #                 print("Scroll inizializzato")
-    #             else:
-    #                 scroll_amount = prev_y_scroll - y1_idx
-                    
-    #                 # Controllo per salti troppo grandi
-    #                 if abs(scroll_amount) > 200:
-    #                     print(f"Salto troppo grande rilevato: {scroll_amount}, ignorato")
-    #                     prev_y_scroll = y1_idx
-    #                 elif abs(scroll_amount) > 8:  # Soglia per scroll
-    #                     # Scroll più potente - moltiplica per un fattore maggiore
-    #                     if scroll_amount > 0:
-    #                         scroll_clicks = max(1, scroll_amount // 8) * 3  # Moltiplica per 3
-    #                     else:
-    #                         scroll_clicks = min(-1, scroll_amount // 8) * 3  # Moltiplica per 3
-                        
-    #                     # Limita il massimo scroll per evitare salti troppo grandi
-    #                     scroll_clicks = max(-15, min(15, scroll_clicks))
-                        
-    #                     print(f"Scrolling: {scroll_clicks} (movimento: {scroll_amount})")
-    #                     pyautogui.scroll(scroll_clicks)
-    #                     prev_y_scroll = y1_idx
-                            
-    #             # Visual feedback
-    #             cv2.circle(img, (leftLmList[8][1], leftLmList[8][2]), 10, (0, 255, 0), cv2.FILLED)
-    #             cv2.putText(img, f"Y: {y1_idx}", (leftLmList[8][1] + 20, leftLmList[8][2]), 
-    #                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-    #         else:
-    #             cv2.putText(img, "Gesto Scroll Non Attivo", (400, 90), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-    #     else:
-    #         cv2.putText(img, "Mano Non Rilevata", (400, 90), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                # Trova il punto più scuro (probabile centro della pupilla/iride)
+                min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(eye_region)
+                
+                # Converti coordinate relative in coordinate assolute
+                pupil_x = search_left + min_loc[0]
+                pupil_y = search_top + min_loc[1]
+            else:
+                # Fallback: usa il centro dell'occhio
+                pupil_x = eye_center_x
+                pupil_y = eye_center_y
+            
+            # === VISUALIZZAZIONE DEBUG ===
+            # Disegna i punti di riferimento
+            cv2.circle(img, (inner_x, inner_y), 2, (255, 0, 0), -1)  # Blu
+            cv2.circle(img, (outer_x, outer_y), 2, (255, 0, 0), -1)  # Blu
+            cv2.circle(img, (top_x, top_y), 2, (0, 255, 0), -1)     # Verde
+            cv2.circle(img, (bottom_x, bottom_y), 2, (0, 255, 0), -1) # Verde
+            cv2.circle(img, (eye_center_x, eye_center_y), 3, (0, 255, 255), -1)  # Giallo (centro occhio)
+            cv2.circle(img, (pupil_x, pupil_y), 4, (0, 0, 255), -1)  # Rosso (pupilla/iride)
+            
+            # Disegna l'area di ricerca
+            cv2.rectangle(img, (search_left, search_top), (search_right, search_bottom), (255, 255, 0), 1)
+            
+            # === CALCOLO MOVIMENTO E MAPPATURA ===
+            # Calcola l'offset della pupilla rispetto al centro dell'occhio
+            offset_x = pupil_x - eye_center_x
+            offset_y = pupil_y - eye_center_y
+            
+            # Normalizza rispetto alla dimensione dell'occhio
+            if eye_width > 0 and eye_height > 0:
+                normalized_offset_x = offset_x / (eye_width * 0.5)  # Range tipico: -1 a +1
+                normalized_offset_y = offset_y / (eye_height * 0.5) # Range tipico: -1 a +1
+            else:
+                normalized_offset_x = 0
+                normalized_offset_y = 0
+            
+            # Zona morta per evitare micro-movimenti
+            dead_zone = 0.1
+            sensitivity = 0.3  # Ridotta per movimento più controllato
+            
+            # Applica movimento solo se supera la zona morta
+            if abs(normalized_offset_x) > dead_zone or abs(normalized_offset_y) > dead_zone:
+                # CORREZIONE INVERSIONE: inverti normalized_offset_x
+                screen_x = wScr // 2 - (normalized_offset_x * sensitivity * wScr)  # NOTA IL SEGNO MENO
+                screen_y = hScr // 2 + (normalized_offset_y * sensitivity * hScr)
+                
+                # Clamp ai bordi dello schermo
+                screen_x = max(0, min(wScr - 1, screen_x))
+                screen_y = max(0, min(hScr - 1, screen_y))
+                
+                # Smoothing leggero
+                smoothFactor = 4
+                clocX = plocX + (screen_x - plocX) / smoothFactor
+                clocY = plocY + (screen_y - plocY) / smoothFactor
+                
+                # Muovi il mouse
+                try:
+                    autopy.mouse.move(int(clocX), int(clocY))
+                    plocX, plocY = clocX, clocY
+                except Exception as e:
+                    print(f"Errore movimento mouse: {e}")
+            
+            # === INFO DEBUG DETTAGLIATE ===
+            cv2.putText(img, f'Offset norm: X={normalized_offset_x:.2f}, Y={normalized_offset_y:.2f}', (10, 480), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.putText(img, f'Eye center: ({eye_center_x}, {eye_center_y})', (10, 500), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.putText(img, f'Pupil: ({pupil_x}, {pupil_y})', (10, 520), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.putText(img, f'Mouse: ({int(clocX)}, {int(clocY)})', (10, 540), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.putText(img, f'Eye size: {eye_width}x{eye_height}', (10, 560), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+
+        else:
+            cv2.putText(img, "Nessun volto rilevato", (400, 100), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+
 
            
     # --- Visualizzazione ---
